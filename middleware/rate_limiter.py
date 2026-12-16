@@ -30,7 +30,7 @@ class LeakyBucketRateLimiter:
     
     def allow_requests(self) -> LeakyBucketRateLimiterSchema:
         with self._lock:
-            current_time = time.monottyponic() # returns monitored time
+            current_time = time.monotonic() # returns monitored time
             elapsed = current_time - self.prior_update
             self.prior_update = current_time
             # leaked 
@@ -57,38 +57,30 @@ class LeakyBucketRateLimiter:
 
 class RateLimiterEndPoint:
     
-    def __init__(self, rate:float, capacity:float):
-        self.rate = rate 
-        self.capacity = capacity
+    def __init__(self, limiter_factory: Callable[[], object]):
+        self.limiters_factory = limiter_factory
         self.limiters: dict[str, LeakyBucketRateLimiter] = {} # one bucket per client
-    
-    def get_limiter(self, client_ip: str):
-        if client_ip not in self.limiters:
-            self.limiters[client_ip] = LeakyBucketRateLimiter(
-                leaky_bucket_rate=self.rate,
-                leaky_bucket_capacity=self.capacity
-            )
-        return self.limiters[client_ip]
     
     def __call__(self, request: Request, response: Response):
         client_ip = request.client.host if request.client else "anonymous"
-        result = self.get_limiter(client_ip).allow_requests()
+        
+        if client_ip not in self.limiters:
+            self.limiters[client_ip] = self.limiters_factory()
+            
+        result = self.limiters[client_ip].allow_requests()
         
         if not result.allowed:
             raise HTTPException(
                 status_code=429, 
-                details="Rate limiter has exceed the amount.", 
+                detail="Rate limiter exceeded the amount.", 
                 headers={
                     "X-RateLimit-Limit": str(result.limit), 
                     "X-RateLimit-Remaining": "0", 
                     "Retry-After": str(result.retry_after)
-                },
+                }, 
             )
-        # FastAPI merges these headers into the final response
         response.headers["X-RateLimit-Limit"] = str(result.limit)
         response.headers["X-RateLimit-Remaining"] = str(result.remaining)
-        
-        
 class FixedWindowRateLimiter:
     
     def __init__(self, window_size:int, max_request:int):
