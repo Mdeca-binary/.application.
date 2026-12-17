@@ -6,12 +6,12 @@ pagination.
 """
 from typing import Annotated
 
-from fastapi import Depends, Security
+from fastapi import Depends, Security, UploadFile, File
 from fastapi.routing import APIRouter
 
 from middleware.rate_limiter import RateLimiterEndPoint
 from repository.user import UserRepository, CryptoJWT
-from rdms.schema import UserInDB
+from rdms.schema import UserInDB, ImagePostingSchema
 
 # INITIALIZING A RATElIMITER TO ENDPOINT.
 # THIS RATE LIMITER IS LEAKY BUCKET
@@ -31,6 +31,12 @@ cjwt = CryptoJWT()
 @view.get("/home")
 async def homepage(current_user: Annotated[UserInDB, Security(cjwt.get_current_user, scopes=["items:read"])]):
     return await repository.repository(current_user)
+
+@view.post("/posts")
+async def create_posts(file: UploadFile = File(...)):
+    return await repository.image_posts(file)
+        
+        
 
 @view.post("/search")
 async def search():

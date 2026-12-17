@@ -31,6 +31,14 @@ class UserInDB(User):
     profile_picture: AvatarSchema | None = None
     model_config = ConfigDict(from_attributes=True)
 
+class ImagePostingSchema:
+    id: int
+    image_url: str
+    content_type: str | None = None
+    uploaded_at: datetime.datetime
+        
+    model_config = ConfigDict(from_attributes=True)
+
 class ContentResponse:
     pass
     

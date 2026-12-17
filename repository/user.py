@@ -1,4 +1,7 @@
+import os
+import uuid
 import asyncio
+import shutil
 
 from datetime import timedelta, datetime, timezone
 from typing import Annotated
@@ -22,15 +25,26 @@ from fastapi.exceptions import HTTPException
 from fastapi.security import SecurityScopes, OAuth2PasswordRequestForm
 
 
-from configurations.settings import EncryptionConfiguration, oauth2_scheme
-from rdms.schema import UserInDB, TokenData, Token, AvatarSchema, Post, RateSystem
+from configurations.settings import (EncryptionConfiguration, 
+                                     oauth2_scheme, 
+                                     UploadConfiguration)
+from rdms.schema import (UserInDB, 
+                         TokenData, 
+                         Token, 
+                         AvatarSchema, 
+                         Post, 
+                         RateSystem, 
+                         ImagePostingSchema)
 from rdms.utils import get_session
-from rdms.models import UserModel, RevokedToken
+from rdms.models import (UserModel, 
+                         RevokedToken, 
+                         ImagePostingModel)
 
 
 encryption_config = EncryptionConfiguration()
 encryption_config = encryption_config.pwd_context
 
+upload_config = UploadConfiguration()
 
 class PasswordValidation:
     
@@ -278,9 +292,57 @@ class UserRepository(PasswordValidation):
             status_code=status.HTTP_200_OK
         )
     
-    async def posts(self) -> JSONResponse:
+    async def image_posts(self, current_user: Annotated[UserInDB, Security(_jwt.get_current_user, scopes=["items:created"])], 
+                          file: UploadFile = File(...), 
+                          session:AsyncSession = Depends(get_session)) -> JSONResponse:
+        path = upload_config.UPLOAD_DIR
+            
+        if file is not None:
+            # Checking if the extension is within the boundaries
+            if file.content_type not in {"image/jpg", "image/jpeg", "image/png"}:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST, 
+                    detail={
+                        "message": "extension not allowed."
+                    }
+                )
+            extension = os.path.splitext(file.filename)[1]
+            rename_file = "%s"%(uuid.uuid4, extension)
+            your_folder = os.makedirs(os.path.join(path, "%s"%current_user.username), exist_ok=True)  
+            # this is a user folder based on their username
+            post = ImagePostingSchema(
+                image_url=path, 
+                content_type=file.content_type, 
+            )
+            with open(your_folder, "wb") as buffer:
+                shutil.copyfileobj(your_folder, buffer)
+        save_image_data = ImagePostingModel(
+            image_url=your_folder, 
+            filename=rename_file, 
+            content_type=file.content_type
+        )
+        session.add(save_image_data)
+        try:
+            await session.commit()
+        except IntegrityError as e:
+            await session.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, 
+                detail="%s"%e
+            )
+        await session 
         return JSONResponse(
             status_code=status.HTTP_201_CREATED, 
+            content={
+                "post": {
+                    **post
+                }
+            },
+            headers={
+                "X-Post-Status": "post created successfully.", 
+                "Cache-control": "no-store", 
+                "Pragma": "no-cache"
+            }
         )
     
     async def logout_user(self, token: str, session: AsyncSession) -> JSONResponse:

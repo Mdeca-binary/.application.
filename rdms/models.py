@@ -72,6 +72,13 @@ class UserModel(Base):
         cascade="all, delete-orphan", 
         lazy="selectin",
     )
+    images: Mapped["ImagePostingModel | None"] = relationship(
+            "ImagePostingModel", 
+            back_populates="user", 
+            uselist=False, 
+            cascade="all, delete-orphan", 
+            lazy="selectin",
+    )
     
     # user presentation
     def __repr__(self) -> str:
@@ -128,7 +135,42 @@ class RevokedToken(Base):
         index=True
     )     
 
-# METADATA FOR PROFILE IMAGE
-# class ProfileImageModel(Base):
-#     __tablename__ = "ProfileModel"
-#     pass
+class ImagePostingModel:
+    
+    __tablename__ = "images"
+    
+    id: Mapped[int] = mapped_column(
+        Integer, 
+        primary_key=True, 
+        index=True
+    )
+    user_id: Mapped[UUID] = mapped_column(
+            UUID, 
+            ForeignKey(
+                "users.user_id", 
+                ondelete="CASCADE"
+            ), 
+            unique=True, 
+            nullable=False
+    )
+    image_url: Mapped[str] = mapped_column(
+        String(500), 
+        nullable=False
+    )
+    filename: Mapped[str] = mapped_column(
+        String(200), 
+        nullable=True
+    )
+    content_type: Mapped[str] = mapped_column(
+        String(500), 
+        nullable=True
+    )
+    uploaded_at: Mapped[DateTime] = mapped_column(
+        DateTime, 
+        default=timezone.utc, 
+    )
+    user = relationship(
+        "UserModel", 
+        back_populates="images"
+    )
+    

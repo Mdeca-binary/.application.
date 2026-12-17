@@ -70,10 +70,6 @@ async def profile(current_user: Annotated[UserInDB,
                   Security(_jwt.get_current_user, scopes=["user:me"])]):
     return await repository.profile(current_user)
 
-@authentication.post("/profile")
-async def update_profile(current_user):
-    return
-
 @authentication.post("/logout")
 async def logout(token: Annotated[str, Depends(oauth2_scheme)], 
                  user: UserModel = Security(repository._jwt.get_current_user, scopes=["user:me"]), 

@@ -1,6 +1,8 @@
 import os
+
 from dotenv import load_dotenv
 from functools import lru_cache
+from pathlib import Path
 
 from passlib.context import CryptContext
 from fastapi.security import OAuth2PasswordBearer
@@ -45,9 +47,20 @@ oauth2_scheme = OAuth2PasswordBearer(
     tokenUrl="/auth/login", 
     scopes={"user:me": "Read information about the current user.", 
             "user:write": "Create or modify user (Signup admin actions)", 
-            "items:read": "Read items."}
+            "items:read": "Read items.", 
+            "items:create": "Create items"
+            }
 )
 
+class UploadConfiguration:
+    # Current Directory configuration
+    BASEDIR = Path(__file__).resolve().parent
+    # Root Directory Summer
+    ROOTDIR = Path(__file__).resolve().parent.parent
+    # UPLOAD FOLDER
+    UPLOAD_DIR = os.path.join(ROOTDIR, "uploads")
+    
+    
 @lru_cache
 def load_settings() -> APIConfigurations:
     return APIConfigurations()
