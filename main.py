@@ -3,6 +3,7 @@ import uvicorn
 from fastapi import FastAPI, requests, Request, Depends
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +23,8 @@ API = FastAPI(version="0.1",
               title="APP",
               lifespan=lifespan,  
               debug=CONFIG.DEBUG) # Application Programming Interface
+
+API.mount("/posts", StaticFiles(directory="uploads"), name="upload")
 
 # REGISTERING ROUTES FROM VIEWS FOLDER 
 API.include_router(router=view)

@@ -65,14 +65,14 @@ class UserModel(Base):
         Boolean, 
         default=False
         )
-    avatar: Mapped["AvatarModel | None"] = relationship(
+    avatar: Mapped[list["AvatarModel"]] = relationship(
         "AvatarModel", 
         back_populates="user", 
         uselist=False, 
         cascade="all, delete-orphan", 
         lazy="selectin",
     )
-    images: Mapped["ImagePostingModel | None"] = relationship(
+    images: Mapped[list["ImagePostingModel"]] = relationship(
             "ImagePostingModel", 
             back_populates="user", 
             uselist=False, 
@@ -135,7 +135,7 @@ class RevokedToken(Base):
         index=True
     )     
 
-class ImagePostingModel:
+class ImagePostingModel(Base):
     
     __tablename__ = "images"
     
@@ -145,12 +145,12 @@ class ImagePostingModel:
         index=True
     )
     user_id: Mapped[UUID] = mapped_column(
-            UUID, 
+            UUID(as_uuid=True), 
             ForeignKey(
                 "users.user_id", 
                 ondelete="CASCADE"
             ), 
-            unique=True, 
+            unique=False, 
             nullable=False
     )
     image_url: Mapped[str] = mapped_column(
@@ -165,9 +165,9 @@ class ImagePostingModel:
         String(500), 
         nullable=True
     )
-    uploaded_at: Mapped[DateTime] = mapped_column(
+    uploaded_at: Mapped[str] = mapped_column(
         DateTime, 
-        default=timezone.utc, 
+        default=datetime.now(), 
     )
     user = relationship(
         "UserModel", 

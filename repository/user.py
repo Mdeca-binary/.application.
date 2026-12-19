@@ -3,13 +3,18 @@ import uuid
 import asyncio
 import shutil
 
-from datetime import timedelta, datetime, timezone
+from datetime import (timedelta, 
+                      datetime, 
+                      timezone, 
+                      UTC)
 from typing import Annotated
 
 import jwt
 from jwt.exceptions import InvalidTokenError
 
-from sqlalchemy import select, or_, delete
+from sqlalchemy import (select, 
+                        or_, 
+                        delete)
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 
@@ -22,7 +27,8 @@ from fastapi import (Depends,
 from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import HTTPException
-from fastapi.security import SecurityScopes, OAuth2PasswordRequestForm
+from fastapi.security import (SecurityScopes,
+                              OAuth2PasswordRequestForm)
 
 
 from configurations.settings import (EncryptionConfiguration, 
@@ -107,7 +113,7 @@ class CryptoJWT:
             if needed not in token_scopes:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN, 
-                    detail={f"Missing scope: {needed}"}, 
+                    detail={"message": f"Missing scope: {needed}"}, 
                     headers={"WWW-Authenticate": authenticate_value}, 
                 )
         user = await self.get_user(username, session)
@@ -202,7 +208,7 @@ class UserRepository(PasswordValidation):
                 access_token = self._jwt.create_access_token(
                     user_data={
                         "sub": form.username, 
-                        "scope": ["user:me", "items:read"], 
+                        "scope": ["user:me", "items:read", "items:write"], 
                     }, 
                     expire_delta=timedelta(minutes=self._jwt.ACCESS_TOKEN_EXPIRE_MINUTES)
                 )
@@ -292,58 +298,66 @@ class UserRepository(PasswordValidation):
             status_code=status.HTTP_200_OK
         )
     
-    async def image_posts(self, current_user: Annotated[UserInDB, Security(_jwt.get_current_user, scopes=["items:created"])], 
+    async def image_posts(self, 
+                          current_user: Annotated[UserInDB, Security(_jwt.get_current_user, scopes=["items:write"])],
                           file: UploadFile = File(...), 
-                          session:AsyncSession = Depends(get_session)) -> JSONResponse:
-        path = upload_config.UPLOAD_DIR
-            
-        if file is not None:
-            # Checking if the extension is within the boundaries
-            if file.content_type not in {"image/jpg", "image/jpeg", "image/png"}:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST, 
-                    detail={
-                        "message": "extension not allowed."
-                    }
-                )
-            extension = os.path.splitext(file.filename)[1]
-            rename_file = "%s"%(uuid.uuid4, extension)
-            your_folder = os.makedirs(os.path.join(path, "%s"%current_user.username), exist_ok=True)  
-            # this is a user folder based on their username
-            post = ImagePostingSchema(
-                image_url=path, 
-                content_type=file.content_type, 
+                          session: AsyncSession = Depends(get_session)) -> JSONResponse:
+        path = upload_config.UPLOAD_DIR # path for uploads e.g (images)
+        
+        # check if the content doesn't cross the given boundaries
+        if file.content_type not in {"image/jpg", "image/jpeg", "image/png"}:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, 
+                detail="extension %s not allowed" %file.content_type
             )
-            with open(your_folder, "wb") as buffer:
-                shutil.copyfileobj(your_folder, buffer)
-        save_image_data = ImagePostingModel(
-            image_url=your_folder, 
+        extension = os.path.splitext(file.filename)[1]
+        # changing the filename into when it was posted
+        rename_file = f"{datetime.now().strftime("%Y-%m-%d_%H-%M-%S")}{extension}"
+        your_path = os.path.join(path, "%s"%current_user.username)
+        # create a folder using the username
+        os.makedirs(your_path, exist_ok=True)
+        image_path = os.path.join(your_path, rename_file)
+        
+        post = ImagePostingModel(
+            user_id=current_user.user_id,
+            image_url=image_path, 
             filename=rename_file, 
             content_type=file.content_type
-        )
-        session.add(save_image_data)
+            )
+        session.add(post)
+        
         try:
             await session.commit()
         except IntegrityError as e:
             await session.rollback()
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT, 
-                detail="%s"%e
+                detail="%s" %e
             )
-        await session 
+            
+        await session.refresh(post)
+        
+        with open(image_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+
         return JSONResponse(
             status_code=status.HTTP_201_CREATED, 
             content={
                 "post": {
-                    **post
-                }
-            },
+                    "id": post.id,
+                    "filename": post.filename,
+                    "image_url": post.image_url, 
+                    "content_type": file.content_type
+                }    
+            }, 
             headers={
-                "X-Post-Status": "post created successfully.", 
+                "X-Post-Status": "post created successful", 
                 "Cache-control": "no-store", 
                 "Pragma": "no-cache"
             }
         )
+
+        
     
     async def logout_user(self, token: str, session: AsyncSession) -> JSONResponse:
         try:

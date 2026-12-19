@@ -11,7 +11,12 @@ from fastapi.routing import APIRouter
 
 from middleware.rate_limiter import RateLimiterEndPoint
 from repository.user import UserRepository, CryptoJWT
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from rdms.schema import UserInDB, ImagePostingSchema
+from rdms.utils import get_session
+
 
 # INITIALIZING A RATElIMITER TO ENDPOINT.
 # THIS RATE LIMITER IS LEAKY BUCKET
@@ -33,11 +38,12 @@ async def homepage(current_user: Annotated[UserInDB, Security(cjwt.get_current_u
     return await repository.repository(current_user)
 
 @view.post("/posts")
-async def create_posts(file: UploadFile = File(...)):
-    return await repository.image_posts(file)
+async def create_posts(current_user: Annotated[UserInDB, Security(cjwt.get_current_user, scopes=["items:write"])], 
+                       file: UploadFile = File(...),
+                       session: AsyncSession = Depends(get_session)):
+    
+    return await repository.image_posts(current_user, file, session)
         
-        
-
 @view.post("/search")
 async def search():
     return

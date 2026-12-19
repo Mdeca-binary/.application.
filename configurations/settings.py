@@ -48,7 +48,7 @@ oauth2_scheme = OAuth2PasswordBearer(
     scopes={"user:me": "Read information about the current user.", 
             "user:write": "Create or modify user (Signup admin actions)", 
             "items:read": "Read items.", 
-            "items:create": "Create items"
+            "items:write": "Create items."
             }
 )
 
