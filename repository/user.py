@@ -14,7 +14,8 @@ from jwt.exceptions import InvalidTokenError
 
 from sqlalchemy import (select, 
                         or_, 
-                        delete)
+                        delete,
+                        func)
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 
@@ -23,7 +24,8 @@ from fastapi import (Depends,
                      BackgroundTasks, 
                      Security, 
                      File, 
-                     UploadFile)
+                     UploadFile, 
+                     Query)
 from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import HTTPException
@@ -36,6 +38,8 @@ from configurations.settings import (EncryptionConfiguration,
                                      UploadConfiguration)
 from rdms.schema import (UserInDB, 
                          TargetResponse, 
+                         PaginationResponse, 
+                         ContentResponse, 
                          TokenData, 
                          Token, 
                          AvatarSchema, 
@@ -46,6 +50,7 @@ from rdms.utils import get_session
 from rdms.models import (UserModel, 
                          RevokedToken, 
                          ImagePostingModel)
+
 
 
 encryption_config = EncryptionConfiguration()
@@ -126,17 +131,30 @@ class CryptoJWT:
 class UserRepository(PasswordValidation):
     _jwt = CryptoJWT()
     
-    async def repository(self, current_user: Annotated[UserInDB, 
-                        Security(_jwt.get_current_user, scopes=["items:read"])], ) -> JSONResponse:
-        return JSONResponse(
-            status_code=status.HTTP_200_OK,
-            content={
-            }, 
-            header={
-                
-            }
-            
+    async def repository(self, current_user: Annotated[UserInDB, Security(_jwt.get_current_user, scopes=["items:read"])], 
+                         page: int = Query(1, ge=1), 
+                         page_size: int = Query(20, ge=1, le=100), 
+                         session: AsyncSession = Depends(get_session)) -> JSONResponse:
+        offset = (page - 1) * page_size
+        
+        count_query = select(func.count()).select_from(ImagePostingModel)
+        total_result = await session.execute(count_query)
+        total = total_result.scalar()
+        data_query = (
+            select(ImagePostingModel)
+            .order_by(ImagePostingModel.uploaded_at)
+            .offset(offset)
+            .limit(page_size)
         )
+        result = await session.execute(data_query)
+        items = result.scalars().all()
+        
+        return {
+            "items": items, 
+            "total": total, 
+            "page": page, 
+            "page_size": page_size
+        }
         
     async def search_repository(self, search: Annotated[TargetResponse, str], 
                                 session: AsyncSession = Depends(get_session)) -> JSONResponse:

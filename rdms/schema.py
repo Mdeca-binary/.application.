@@ -1,7 +1,11 @@
 import datetime
 
+from typing import List, Generic, TypeVar
+
 from pydantic import BaseModel, ConfigDict
 
+
+T = TypeVar("T")
 
 class Token(BaseModel):
     access_token: str
@@ -39,17 +43,26 @@ class ImagePostingSchema(BaseModel):
         
     model_config = ConfigDict(from_attributes=True)
 
+class PaginationResponse(BaseModel, Generic[T]):
+    page: int
+    page_size: int
+    
+    
+class ContentResponse(BaseModel):
+    username: str
+    post: str
+    image_url: str
+    content_type: str
+    uploaded_at: str
+    
+    class Config:
+        from_attributes = True
+
 class TargetResponse(BaseModel):
     target: str
 
-class ContentResponse:
-    pass
-    
 class Post(BaseModel):
     pass
-
-class Pagination:
-    page: int
 
 class RateSystem(BaseModel):
     followers: int | None = 0
