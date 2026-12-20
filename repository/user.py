@@ -35,6 +35,7 @@ from configurations.settings import (EncryptionConfiguration,
                                      oauth2_scheme, 
                                      UploadConfiguration)
 from rdms.schema import (UserInDB, 
+                         TargetResponse, 
                          TokenData, 
                          Token, 
                          AvatarSchema, 
@@ -120,19 +121,59 @@ class CryptoJWT:
         if user is None:
             raise unauthorized(f"User '{username}' not found.")
         return user
-                
-               
+       
+                            
 class UserRepository(PasswordValidation):
     _jwt = CryptoJWT()
     
     async def repository(self, current_user: Annotated[UserInDB, 
-                        Security(_jwt.get_current_user, scopes=["items:read"])]) -> JSONResponse:
+                        Security(_jwt.get_current_user, scopes=["items:read"])], ) -> JSONResponse:
         return JSONResponse(
+            status_code=status.HTTP_200_OK,
+            content={
+            }, 
+            header={
+                
+            }
             
         )
         
-    async def search_repository(self) -> JSONResponse:
-        return JSONResponse()
+    async def search_repository(self, search: Annotated[TargetResponse, str], 
+                                session: AsyncSession = Depends(get_session)) -> JSONResponse:
+        query_fields = select(UserModel).where(UserModel.username == search.target)
+        result = session.execute(query_fields)
+        result_found = (await result).scalar_one_or_none()
+        # pointer
+        target = None
+        if result_found is None:
+            target = "Search not found."
+            return JSONResponse(
+                status_code=status.HTTP_200_OK, 
+                content={
+                    "target": target
+                }, 
+                headers={
+                    "X-Search-Data": "not found", 
+                    "Cache-control": "no-store", 
+                    "Pragma": "no-cache"
+                }
+            )
+            
+        target = result_found
+        
+        await asyncio.sleep(2)
+        
+        return JSONResponse(
+            status_code=status.HTTP_200_OK, 
+            content={
+                "target": target.username,
+            }, 
+            headers={
+                "X-Search-Data": "found", 
+                "Cache-Control": "no-store",
+                "Pragma": "no-cache"
+            }
+        )
     
     async def registering_user_to_db(self, user:Annotated[UserInDB, str], 
                                     session:AsyncSession = Depends(get_session)) -> JSONResponse:
@@ -357,7 +398,6 @@ class UserRepository(PasswordValidation):
             }
         )
 
-        
     
     async def logout_user(self, token: str, session: AsyncSession) -> JSONResponse:
         try:

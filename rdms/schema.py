@@ -39,6 +39,9 @@ class ImagePostingSchema(BaseModel):
         
     model_config = ConfigDict(from_attributes=True)
 
+class TargetResponse(BaseModel):
+    target: str
+
 class ContentResponse:
     pass
     
