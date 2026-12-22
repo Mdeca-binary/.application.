@@ -19,7 +19,7 @@ from sqlalchemy import (select,
                         )
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import selectinload, defer
 
 from fastapi import (Depends, 
                      status, 
@@ -320,20 +320,35 @@ class UserRepository(PasswordValidation):
             }
         )
     
-    async def profile(self, current_user: Annotated[UserInDB,
-                            Security(_jwt.get_current_user, scopes=["user:me"])]) -> JSONResponse:
-        # display user information
-        # e.g(username, user_images, posts)
+    async def profile(self, current_user: Annotated[UserInDB, Security(_jwt.get_current_user, scopes=["user:me"])], 
+                      session: AsyncSession = Depends(get_session)) -> JSONResponse:
+        query = (
+            select(UserModel)
+            .options(defer(UserModel.hashed_pwd), 
+                     defer(UserModel.user_id), 
+                     defer(UserModel.is_active), 
+                     defer(UserModel.user_id), 
+                     defer(UserModel.is_anonymous), 
+                     defer(UserModel.is_superuser), 
+                     selectinload(UserModel.images))
+            .where(UserModel.username == current_user.username)
+        )
+        results = session.execute(query)
+        results_found = (await results).scalar_one_or_none()
+        
         return JSONResponse(
-            content={
-                "user": {
-                    "username": current_user.username,
-                    "details": {
-                        "email": current_user.email
+            status_code=status.HTTP_200_OK, 
+            content=jsonable_encoder(
+                {
+                    "me": {
+                        results_found
                     }
-                }, 
-                "posts": {
                 }
+            ), 
+            headers={
+                "X-Profile-status": "OK", 
+                "Cache-Control": "no-store", 
+                "Pragma": "no-cache"
             }
         )
     

@@ -66,9 +66,9 @@ async def account(
 
 @authentication.get("/profile")
 # @authentication.post("/profile")
-async def profile(current_user: Annotated[UserInDB,
-                  Security(_jwt.get_current_user, scopes=["user:me"])]):
-    return await repository.profile(current_user)
+async def profile(current_user: Annotated[UserInDB, Security(_jwt.get_current_user, scopes=["user:me"])], 
+                  session: AsyncSession = Depends(get_session)):
+    return await repository.profile(current_user, session)
 
 @authentication.post("/logout")
 async def logout(token: Annotated[str, Depends(oauth2_scheme)], 
