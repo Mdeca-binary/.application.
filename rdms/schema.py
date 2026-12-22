@@ -2,8 +2,12 @@ import datetime
 
 from typing import List, Generic, TypeVar
 
-from pydantic import BaseModel, ConfigDict
+from fastapi import Query
 
+from pydantic import BaseModel, ConfigDict, Field
+
+
+from enum import Enum
 
 T = TypeVar("T")
 
@@ -43,9 +47,22 @@ class ImagePostingSchema(BaseModel):
         
     model_config = ConfigDict(from_attributes=True)
 
-class PaginationResponse(BaseModel, Generic[T]):
-    page: int
+class SortOrder(str, Enum):
+    asc = "asc"
+    desc = "desc"
+    
+class SortField(str, Enum):
+    uploaded_at = "uploaded_at"
+    
+class PaginationParams(BaseModel):
+    page: int = Query(1, ge=1)
+    page_size: int = Query(20, ge=1, le=100)
+
+class PaginationResponse(BaseModel):
+    items: list
+    page: int 
     page_size: int
+    total: int
     
     
 class ContentResponse(BaseModel):

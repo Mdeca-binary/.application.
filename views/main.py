@@ -23,7 +23,8 @@ from rdms.schema import (UserInDB,
                          TargetResponse, 
                          ContentResponse,
                          ImagePostingSchema, 
-                         PaginationResponse)
+                         PaginationResponse, 
+                         PaginationParams)
 from rdms.utils import get_session
 
 
@@ -44,10 +45,10 @@ cjwt = CryptoJWT()
 # method for homepage code, below
 @view.get("/home")
 async def homepage(current_user: Annotated[UserInDB, Security(cjwt.get_current_user, scopes=["items:read"])], 
-                   page:int = Query(1, ge=1), 
-                   page_size: int = Query(20, ge=1, le=100), 
+                   page: int = Query(1, ge=1), 
+                   page_size:int = Query(20, ge=1, le=100), 
                    session: AsyncSession = Depends(get_session)):
-    return await repository.repository(current_user, page, page_size, session)
+    return await repository.repository(current_user=current_user, session=session, page=page, page_size=page_size)
 
 @view.post("/posts")
 async def create_posts(current_user: Annotated[UserInDB, Security(cjwt.get_current_user, scopes=["items:write"])], 

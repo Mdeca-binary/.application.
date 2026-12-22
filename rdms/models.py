@@ -75,7 +75,7 @@ class UserModel(Base):
     images: Mapped[list["ImagePostingModel"]] = relationship(
             "ImagePostingModel", 
             back_populates="user", 
-            uselist=False, 
+            uselist=True,
             cascade="all, delete-orphan", 
             lazy="selectin",
     )

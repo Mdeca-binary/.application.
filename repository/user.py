@@ -15,9 +15,11 @@ from jwt.exceptions import InvalidTokenError
 from sqlalchemy import (select, 
                         or_, 
                         delete,
-                        func)
+                        func
+                        )
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import selectinload
 
 from fastapi import (Depends, 
                      status, 
@@ -39,6 +41,7 @@ from configurations.settings import (EncryptionConfiguration,
 from rdms.schema import (UserInDB, 
                          TargetResponse, 
                          PaginationResponse, 
+                         PaginationParams, 
                          ContentResponse, 
                          TokenData, 
                          Token, 
@@ -131,34 +134,51 @@ class CryptoJWT:
 class UserRepository(PasswordValidation):
     _jwt = CryptoJWT()
     
-    async def repository(self, current_user: Annotated[UserInDB, Security(_jwt.get_current_user, scopes=["items:read"])], 
-                         page: int = Query(1, ge=1), 
-                         page_size: int = Query(20, ge=1, le=100), 
+    async def repository(self, 
+                         current_user: Annotated[UserInDB, Security(_jwt.get_current_user, scopes=["items:read"])], 
+                         page:int = Query(1, ge=1),
+                         page_size:int = Query(20, ge=1, le=100), 
                          session: AsyncSession = Depends(get_session)) -> JSONResponse:
         offset = (page - 1) * page_size
-        
+        # counting query
         count_query = select(func.count()).select_from(ImagePostingModel)
         total_result = await session.execute(count_query)
         total = total_result.scalar()
+        
+        
         data_query = (
             select(ImagePostingModel)
-            .order_by(ImagePostingModel.uploaded_at)
+            .order_by(ImagePostingModel.id.desc())
             .offset(offset)
             .limit(page_size)
         )
         result = await session.execute(data_query)
         items = result.scalars().all()
         
-        return {
-            "items": items, 
-            "total": total, 
-            "page": page, 
-            "page_size": page_size
-        }
+        return JSONResponse(
+            status_code=status.HTTP_200_OK, 
+            content=jsonable_encoder(
+                {
+                    "item": items, 
+                    "page": page, 
+                    "page_size": page_size, 
+                    "total": total
+                }
+                ),
+            headers={
+                "X-Pagination-Status": "ok", 
+                "Cache-Control": "no-store", 
+                "Pragma": "no-cache"
+            }
+        )
         
     async def search_repository(self, search: Annotated[TargetResponse, str], 
                                 session: AsyncSession = Depends(get_session)) -> JSONResponse:
-        query_fields = select(UserModel).where(UserModel.username == search.target)
+        query_fields = (
+            select(UserModel)
+            .options(selectinload(UserModel.images))
+            .where(UserModel.username == search.target)
+        )
         result = session.execute(query_fields)
         result_found = (await result).scalar_one_or_none()
         # pointer
@@ -183,9 +203,9 @@ class UserRepository(PasswordValidation):
         
         return JSONResponse(
             status_code=status.HTTP_200_OK, 
-            content={
-                "target": target.username,
-            }, 
+            content=jsonable_encoder(
+                {target}
+            ),  
             headers={
                 "X-Search-Data": "found", 
                 "Cache-Control": "no-store",
