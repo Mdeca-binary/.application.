@@ -183,6 +183,7 @@ class UserRepository(PasswordValidation):
         )
         result = session.execute(query_fields)
         result_found = (await result).scalar_one_or_none()
+        search_data = ProfileOut.model_validate(result_found)
         # pointer
         target = None
         if result_found is None:
@@ -199,15 +200,13 @@ class UserRepository(PasswordValidation):
                 }
             )
             
-        target = result_found
+        target = search_data
         
         await asyncio.sleep(2)
         
         return JSONResponse(
             status_code=status.HTTP_200_OK, 
-            content=jsonable_encoder(
-                {target}
-            ),  
+            content={"target": target.model_dump(mode="json")},  
             headers={
                 "X-Search-Data": "found", 
                 "Cache-Control": "no-store",
@@ -328,7 +327,7 @@ class UserRepository(PasswordValidation):
             select(UserModel)
             .options(
             load_only(UserModel.username, 
-                      UserModel.user_id, 
+                      UserModel.email, 
                       raiseload=True),
             selectinload(UserModel.images))
             .where(UserModel.username == current_user.username)
