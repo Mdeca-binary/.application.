@@ -39,6 +39,19 @@ class UserInDB(User):
     profile_picture: AvatarSchema | None = None
     model_config = ConfigDict(from_attributes=True)
 
+class ImageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    image_url: str
+    content_type: str | None = None
+    uploaded_at: datetime.datetime
+    
+class ProfileOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    username: str
+    email: str
+    images: list[ImageOut]
+
 class ImagePostingSchema(BaseModel):
     id: int
     image_url: str

@@ -15,11 +15,11 @@ from jwt.exceptions import InvalidTokenError
 from sqlalchemy import (select, 
                         or_, 
                         delete,
-                        func
+                        func, 
                         )
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import selectinload, defer
+from sqlalchemy.orm import selectinload, undefer, load_only
 
 from fastapi import (Depends, 
                      status, 
@@ -39,7 +39,9 @@ from configurations.settings import (EncryptionConfiguration,
                                      oauth2_scheme, 
                                      UploadConfiguration)
 from rdms.schema import (UserInDB, 
-                         TargetResponse, 
+                         TargetResponse,
+                         ImageOut, 
+                         ProfileOut,  
                          PaginationResponse, 
                          PaginationParams, 
                          ContentResponse, 
@@ -324,27 +326,20 @@ class UserRepository(PasswordValidation):
                       session: AsyncSession = Depends(get_session)) -> JSONResponse:
         query = (
             select(UserModel)
-            .options(defer(UserModel.hashed_pwd), 
-                     defer(UserModel.user_id), 
-                     defer(UserModel.is_active), 
-                     defer(UserModel.user_id), 
-                     defer(UserModel.is_anonymous), 
-                     defer(UserModel.is_superuser), 
-                     selectinload(UserModel.images))
+            .options(
+            load_only(UserModel.username, 
+                      UserModel.user_id, 
+                      raiseload=True),
+            selectinload(UserModel.images))
             .where(UserModel.username == current_user.username)
         )
         results = session.execute(query)
         results_found = (await results).scalar_one_or_none()
+        profile_data = ProfileOut.model_validate(results_found)
         
         return JSONResponse(
             status_code=status.HTTP_200_OK, 
-            content=jsonable_encoder(
-                {
-                    "me": {
-                        results_found
-                    }
-                }
-            ), 
+            content={"me": profile_data.model_dump(mode="json")},
             headers={
                 "X-Profile-status": "OK", 
                 "Cache-Control": "no-store", 
