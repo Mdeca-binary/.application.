@@ -55,7 +55,15 @@ async def create_posts(current_user: Annotated[UserInDB, Security(cjwt.get_curre
                        file: UploadFile = File(...),
                        session: AsyncSession = Depends(get_session)):
     return await repository.image_posts(current_user, file, session)
-        
+
+@view.post("/avatar")
+async def post_avatar(current_user: Annotated[UserInDB, Security(cjwt.get_current_user, scopes=["user:me"])], 
+                      file: UploadFile = File(...), 
+                      session: AsyncSession = Depends(get_session)):
+    return await repository.avatar(current_user=current_user, 
+                                   file=file, 
+                                   session=session)
+
 @view.post("/search")
 async def search(search: Annotated[TargetResponse, str], 
                  session: AsyncSession = Depends(get_session)):

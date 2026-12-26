@@ -54,7 +54,8 @@ from rdms.schema import (UserInDB,
 from rdms.utils import get_session
 from rdms.models import (UserModel, 
                          RevokedToken, 
-                         ImagePostingModel)
+                         ImagePostingModel, 
+                         AvatarModel)
 
 
 
@@ -156,6 +157,8 @@ class UserRepository(PasswordValidation):
         )
         result = await session.execute(data_query)
         items = result.scalars().all()
+        
+        asyncio.sleep(2)
         
         return JSONResponse(
             status_code=status.HTTP_200_OK, 
@@ -320,6 +323,66 @@ class UserRepository(PasswordValidation):
                 "Pragma": "no-cache",
             }
         )
+        
+    async def avatar(sef, current_user: Annotated[UserInDB, Security(_jwt.get_current_user, scopes=["user:me"])], 
+                     file: UploadFile = File(...), 
+                     session: AsyncSession = Depends(get_session)):
+        path = upload_config.UPLOAD_DIR
+        
+        if file.content_type not in {"image/jpg", "image/jpeg", "image/png"}:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, 
+                detail="extension: %s not allowed." %file.content_type
+            )
+        extension = os.path.splitext(file.filename)[1]
+        # changing the filename into when it was posted
+        rename_file = f"{datetime.now().strftime("%Y-%m-%d_%H-%M-%S")}{extension}"
+        your_path = os.path.join(path, "%s"%current_user.username)
+        avatar_path = os.path.join(your_path, "avatar")
+        # create a folder using the username
+        os.makedirs(avatar_path, exist_ok=True)
+        image_path = os.path.join(avatar_path, rename_file)
+        
+        avatar = AvatarModel(
+            user_id=current_user.user_id,
+            image_url=image_path, 
+            filename=rename_file, 
+            content_type=file.content_type
+            )
+        
+        session.add(avatar)
+        
+        try:
+            await session.commit()
+        except IntegrityError as e:
+            await session.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, 
+                detail="%s" %e
+            )
+            
+        await session.refresh(avatar)
+        
+        with open(image_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)        
+        return JSONResponse(
+            status_code=status.HTTP_201_CREATED, 
+            content={
+                "message": "Avatar, created successfully.", 
+                "avatar": {
+                    "id": avatar.id,
+                    "filename": avatar.filename,
+                    "image_url": avatar.image_url, 
+                    "content_type": file.content_type                    
+                }
+            }, 
+            headers={    
+                     "X-Avatar-Status": "created", 
+                     "Cache-control": "no-store", 
+                     "Pragma": "no-cache"
+            }
+        )
+        
     
     async def profile(self, current_user: Annotated[UserInDB, Security(_jwt.get_current_user, scopes=["user:me"])], 
                       session: AsyncSession = Depends(get_session)) -> JSONResponse:
@@ -329,7 +392,9 @@ class UserRepository(PasswordValidation):
             load_only(UserModel.username, 
                       UserModel.email, 
                       raiseload=True),
-            selectinload(UserModel.images))
+            selectinload(UserModel.images),
+            selectinload(UserModel.avatar)
+            )
             .where(UserModel.username == current_user.username)
         )
         results = session.execute(query)
@@ -445,7 +510,6 @@ class UserRepository(PasswordValidation):
             }
         )
 
-    
     async def logout_user(self, token: str, session: AsyncSession) -> JSONResponse:
         try:
             payload = jwt.decode(

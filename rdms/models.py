@@ -93,13 +93,13 @@ class AvatarModel(Base):
         index=True   
     )
     user_id: Mapped[UUID] = mapped_column(
-        UUID, 
+        UUID(as_uuid=True), 
         ForeignKey(
             "users.user_id", 
             ondelete="CASCADE"
         ), 
         unique=True, 
-        nullable=False, 
+        nullable=True, 
     )
     image_url: Mapped[str] = mapped_column(
         String(500), 
@@ -115,8 +115,8 @@ class AvatarModel(Base):
     )
     uploaded_at: Mapped[DateTime] = mapped_column(
         DateTime, 
-        default=timezone.utc, 
-        onupdate=timezone.utc
+        default=datetime.now(), 
+        onupdate=datetime.now()
     )
     user = relationship(
         "UserModel", 

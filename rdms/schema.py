@@ -45,12 +45,20 @@ class ImageOut(BaseModel):
     image_url: str
     content_type: str | None = None
     uploaded_at: datetime.datetime
-    
+
+class AvatarOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    image_url: str
+    content_type: str | None = None
+    uploaded_at: datetime.datetime
+
 class ProfileOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     username: str
     email: str
     images: list[ImageOut]
+    avatar: AvatarOut
 
 class ImagePostingSchema(BaseModel):
     id: int
